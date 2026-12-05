@@ -1,0 +1,32 @@
+[project]
+name = "fleet-dvir-api"
+version = "1.0.0"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    # Upstream: Starlette asks TestClient users to move from httpx to httpx2. Not our code.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated:DeprecationWarning",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "UP", "S"]
+ignore = ["S101"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI dependency-injection defaults are intentional.
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "app.security.require"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]  # test passwords
+"app/seed.py" = ["S105"]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/seed.py"]
