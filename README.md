@@ -1,18 +1,18 @@
 # Fleet DVIR & Maintenance Work Orders
 
-A full-stack app that replaces paper driver vehicle inspection reports (DVIRs). Drivers inspect trucks from their phone, defects open repair work orders automatically, and **a truck with an open safety-critical defect is blocked from dispatch until a mechanic signs off the repair.** Every change is recorded in an audit log that the database itself refuses to edit or delete.
+A full-stack application for driver vehicle inspection reports (DVIRs) and maintenance work orders. Drivers record inspection results, reported defects create work orders, and open safety-critical defects block dispatch in the application. Changes are recorded in an append-only audit log.
 
 | Driver: inspection on a phone | Manager/mechanic: dispatch check |
 |---|---|
 | ![Driver inspection](docs/driver-inspection.png) | ![Dispatch check](docs/fleet-dispatch-check.png) |
 
-The audit log after one real defect-to-repair cycle, clicked through in a browser against the live API and database:
+Audit log from a defect-to-repair workflow in the demo environment:
 
 ![Audit log](docs/audit-log.png)
 
 ## The problem
 
-Carriers have to keep inspection reports and show that defects affecting safe operation were repaired before the truck runs again. On paper or in disconnected apps, defects get lost between the driver and the shop, trucks get dispatched with open brake or tire problems, and the paper trail falls apart in an audit. This app connects the whole loop: **inspect → defect → work order → repair → driver sign-off**, with a tamper-proof record of who did what and when.
+Carriers have to keep inspection reports and show that defects affecting safe operation were repaired before the truck runs again. On paper or in disconnected apps, defects get lost between the driver and the shop, trucks get dispatched with open brake or tire problems, and the paper trail falls apart in an audit. This app connects the whole loop: **inspect → defect → work order → repair → driver sign-off**, with an audit record of status changes and the users who made them.
 
 ## Features
 
@@ -69,12 +69,12 @@ erDiagram
 
 The permission matrix lives in one dictionary (`domain.PERMISSIONS`). Endpoints declare what they need with `Depends(require("vehicle:write"))`. The user's role is re-read from the database on every request, so deactivating someone cuts off access immediately, not when their token expires.
 
-## Production-readiness details (interview talking points)
+## Data integrity and security
 
-- **The database enforces the rules too.** CHECK constraints mean a completed work order must have repair notes, a failed item must have a note, and VINs must be valid. Bad data can't get in even if someone bypasses the API.
+- **The database enforces the rules too.** CHECK constraints mean a completed work order must have repair notes, a failed item must have a note, and VINs must be valid. These constraints also apply to writes that bypass the API.
 - **Concurrency.** Status changes take `SELECT … FOR UPDATE` row locks, so two mechanics clicking at the same moment can't corrupt a work order.
 - **Audit entries share the transaction** with the change they describe, so there's never a change without a record, or a record of a change that rolled back.
-- **Tamper-proof history** from the database trigger, with a test that proves `UPDATE`, `DELETE` and `TRUNCATE` all fail.
+- **Append-only history.** The database trigger rejects `UPDATE`, `DELETE` and `TRUNCATE`; the test suite covers each operation.
 - **Auth hygiene.** PBKDF2-SHA256 with 600k iterations, constant-time comparison, the same error and similar timing for unknown email vs. wrong password, and a startup failure if `JWT_SECRET` is weak or missing.
 - **No ID probing.** A driver asking for another driver's inspection gets 404, not 403.
 - **Tests hit real PostgreSQL** (a service container in CI). Each test runs in a rolled-back transaction, so tests are isolated and fast.
@@ -110,13 +110,13 @@ make up && make test-backend
 cd frontend && npm install && npm test
 ```
 
-## Measuring numbers for your resume
+## Operational metrics
 
-- **Test count and coverage:** the CI log prints both (`--cov-fail-under=85` is enforced).
+- **Test count and coverage:** the CI workflow reports both (`--cov-fail-under=85` is enforced).
 - **Endpoints:** count them at `/docs`.
 - **Defect-to-repair time:** the audit log has timestamps for `work_order.opened` and `work_order.complete`, so you can query the average after running a demo week of data.
 
-## Next steps
+## Roadmap
 
 - Photo upload for defects (S3 presigned URLs)
 - Offline-first PWA so drivers can inspect with no signal and sync later
